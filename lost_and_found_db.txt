@@ -1,0 +1,7 @@
+STI-LF-001|LOST|Scientific Calculator|Casio fx-991EX with name sticker on back|Room B401|2026-12-05|Daniel Julve|julve.daniel@sti.edu|N/A|OPEN|None|Awaiting found match
+STI-LF-002|FOUND|Student ID Lanyard & Keys|Blue lanyard with two keys and dorm tag|Campus Lobby / Guard Desk|2026-12-06|Sheldon Malquisto|malquisto.sheldon@sti.edu|ref:IMG-LOBBY-1206|UNCLAIMED|None|Held at authorized desk; ID verification required
+STI-LF-003|FOUND|Black Umbrella|Compact foldable black umbrella left under desk|Room B207|2026-12-04|Clark Zafra|zafra.clark@sti.edu|N/A|CLAIMED|Student #0200014521|Verified via student schedule and claimed
+STI-LF-004|LOST|Hydro Flask Tumbler|Matte black 24oz insulated tumbler with dents on base|Computer Lab 2|2026-12-07|Cayril Aguilar|aguilar.cayril@sti.edu|N/A|OPEN|None|Submitted; waiting for match or personnel review
+STI-LF-005|FOUND|USB Flash Drive (64GB)|Silver Kingston DataTraveler left plugged in PC-14|Computer Lab 1|2026-12-07|Lab Assistant|lab.ortigas@sti.edu|ref:IMG-LAB1-1207|UNCLAIMED|None|Stored in IT faculty office; file verification required
+STI-LF-006|LOST|Brown Leather Wallet|Bi-fold wallet containing library card and ₱250 cash|Canteen Area|2026-12-08|Mark Santos|santos.mark@sti.edu|N/A|OPEN|None|Reported during lunch break
+STI-LF-007|FOUND|Wireless Earbuds Case|White charging case without left earbud|Room B305|2026-12-03|Jannah Baloloy|baloloy.jannah@sti.edu|ref:IMG-B305-1203|CLAIMED|Student #0200018894|Matched Bluetooth device name and claimed
