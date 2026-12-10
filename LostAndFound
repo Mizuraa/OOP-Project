@@ -1,0 +1,584 @@
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Scanner;
+
+public class LostAndFound {
+
+    private static final String TXT_DB_FILE = "lost_and_found_db.txt";
+    private static final String PERSONNEL_PASSCODE = "STI-ADMIN-2026";
+
+    enum ReportType {
+        LOST, FOUND
+    }
+
+    enum ItemStatus {
+        OPEN, UNCLAIMED, CLAIMED
+    }
+
+    static class LostFoundItem {
+        private final String id;
+        private ReportType type;
+        private String itemName;
+        private String description;
+        private String campusLocation;
+        private String eventDate;
+        private String reportedBy;
+        private String contactInfo;
+        private ItemStatus status;
+        private String claimedBy;
+        private String remarks;
+
+        public LostFoundItem(
+                String id,
+                ReportType type,
+                String itemName,
+                String description,
+                String campusLocation,
+                String eventDate,
+                String reportedBy,
+                String contactInfo,
+                ItemStatus status,
+                String claimedBy,
+                String remarks
+        ) {
+            this.id = id;
+            this.type = type;
+            this.itemName = itemName;
+            this.description = description;
+            this.campusLocation = campusLocation;
+            this.eventDate = eventDate;
+            this.reportedBy = reportedBy;
+            this.contactInfo = contactInfo;
+            this.status = status;
+            this.claimedBy = (claimedBy == null || claimedBy.isBlank()) ? "None" : claimedBy.trim();
+            this.remarks = (remarks == null || remarks.isBlank()) ? "Pending personnel verification" : remarks.trim();
+        }
+
+        public String getId() { return id; }
+        public ReportType getType() { return type; }
+        public String getItemName() { return itemName; }
+        public String getDescription() { return description; }
+        public String getCampusLocation() { return campusLocation; }
+        public String getEventDate() { return eventDate; }
+        public String getReportedBy() { return reportedBy; }
+        public String getContactInfo() { return contactInfo; }
+        public ItemStatus getStatus() { return status; }
+        public String getClaimedBy() { return claimedBy; }
+        public String getRemarks() { return remarks; }
+
+        public void setItemName(String itemName) { this.itemName = itemName; }
+        public void setDescription(String description) { this.description = description; }
+        public void setCampusLocation(String campusLocation) { this.campusLocation = campusLocation; }
+        public void setEventDate(String eventDate) { this.eventDate = eventDate; }
+        public void setStatus(ItemStatus status) { this.status = status; }
+        public void setClaimedBy(String claimedBy) {
+            this.claimedBy = (claimedBy == null || claimedBy.isBlank()) ? "None" : claimedBy.trim();
+        }
+        public void setRemarks(String remarks) {
+            this.remarks = (remarks == null || remarks.isBlank()) ? "Updated by personnel" : remarks.trim();
+        }
+
+        private String sanitize(String value) {
+            return value.replace("|", "/").replace("\r", " ").replace("\n", " ");
+        }
+
+        public String toTxtLine() {
+            return String.join("|",
+                    sanitize(id),
+                    type.name(),
+                    sanitize(itemName),
+                    sanitize(description),
+                    sanitize(campusLocation),
+                    sanitize(eventDate),
+                    sanitize(reportedBy),
+                    sanitize(contactInfo),
+                    status.name(),
+                    sanitize(claimedBy),
+                    sanitize(remarks)
+            );
+        }
+
+        public static LostFoundItem fromTxtLine(String line) {
+            String[] parts = line.split("\\|", -1);
+            if (parts.length < 11) {
+                return null;
+            }
+            return new LostFoundItem(
+                    parts[0],
+                    ReportType.valueOf(parts[1]),
+                    parts[2],
+                    parts[3],
+                    parts[4],
+                    parts[5],
+                    parts[6],
+                    parts[7],
+                    ItemStatus.valueOf(parts[8]),
+                    parts[9],
+                    parts[10]
+            );
+        }
+
+        public void printSummary() {
+            System.out.println("------------------------------------------------------------");
+            System.out.printf("ID: %s | Type: %s | Status: %s%n", id, type, status);
+            System.out.printf("Item: %s | Location: %s | Date: %s%n", itemName, campusLocation, eventDate);
+            System.out.printf("Description: %s%n", description);
+            System.out.printf("Reported By: %s (%s)%n", reportedBy, contactInfo);
+            System.out.printf("Claimed By: %s | Notes: %s%n", claimedBy, remarks);
+        }
+    }
+
+    static class TxtLostFoundStorage {
+        private final List<LostFoundItem> records = new ArrayList<>();
+        private final File txtFile;
+        private int sequence = 1;
+
+        public TxtLostFoundStorage(String fileName) {
+            this.txtFile = new File(fileName);
+            loadOrInitializeTxt();
+        }
+
+        public void loadOrInitializeTxt() {
+            records.clear();
+            sequence = 1;
+
+            if (txtFile.exists() && txtFile.length() > 0) {
+                try (BufferedReader reader = new BufferedReader(new FileReader(txtFile))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.isBlank()) continue;
+                        LostFoundItem item = LostFoundItem.fromTxtLine(line);
+                        if (item != null) {
+                            records.add(item);
+                            syncSequence(item.getId());
+                        }
+                    }
+                    return;
+                } catch (IOException | IllegalArgumentException ex) {
+                    System.out.println("[TXT Storage Warning] Could not read " + txtFile.getName() + ". Re-seeding default records.");
+                }
+            }
+            seedDefaultRecords();
+            saveToTxt();
+        }
+
+        public void resetToDefaultTxt() {
+            if (txtFile.exists() && !txtFile.delete()) {
+                System.out.println("[TXT Storage Warning] Could not delete existing " + txtFile.getName() + "; overwriting instead.");
+            }
+            loadOrInitializeTxt();
+        }
+
+        private void syncSequence(String id) {
+            if (id != null && id.startsWith("STI-LF-")) {
+                try {
+                    int num = Integer.parseInt(id.substring("STI-LF-".length()));
+                    if (num >= sequence) {
+                        sequence = num + 1;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+
+        private void seedDefaultRecords() {
+            createInternal(ReportType.LOST, "Scientific Calculator", "Casio fx-991EX with name sticker on back",
+                    "Room B401", "2026-12-05", "Daniel Julve", "julve.daniel@sti.edu",
+                    ItemStatus.OPEN, "None", "Awaiting found match");
+            createInternal(ReportType.FOUND, "Student ID Lanyard & Keys", "Blue lanyard with two keys and dorm tag",
+                    "Campus Lobby / Guard Desk", "2026-12-06", "Sheldon Malquisto", "malquisto.sheldon@sti.edu",
+                    ItemStatus.UNCLAIMED, "None", "Held at authorized desk; ID verification required");
+            createInternal(ReportType.FOUND, "Black Umbrella", "Compact foldable black umbrella left under desk",
+                    "Room B207", "2026-12-04", "Clark Zafra", "zafra.clark@sti.edu",
+                    ItemStatus.CLAIMED, "Student #0200014521", "Verified via student schedule and claimed");
+        }
+
+        private LostFoundItem createInternal(
+                ReportType type,
+                String itemName,
+                String description,
+                String campusLocation,
+                String eventDate,
+                String reportedBy,
+                String contactInfo,
+                ItemStatus status,
+                String claimedBy,
+                String remarks
+        ) {
+            String id = String.format("STI-LF-%03d", sequence++);
+            LostFoundItem item = new LostFoundItem(
+                    id, type, itemName, description, campusLocation,
+                    eventDate, reportedBy, contactInfo,
+                    status, claimedBy, remarks
+            );
+            records.add(item);
+            return item;
+        }
+
+        public LostFoundItem addRecord(
+                ReportType type,
+                String itemName,
+                String description,
+                String campusLocation,
+                String eventDate,
+                String reportedBy,
+                String contactInfo,
+                ItemStatus status,
+                String claimedBy,
+                String remarks
+        ) {
+            LostFoundItem item = createInternal(
+                    type, itemName, description, campusLocation, eventDate,
+                    reportedBy, contactInfo, status, claimedBy, remarks
+            );
+            saveToTxt();
+            return item;
+        }
+
+        public void saveToTxt() {
+            try (PrintWriter writer = new PrintWriter(new FileWriter(txtFile, false))) {
+                for (LostFoundItem item : records) {
+                    writer.println(item.toTxtLine());
+                }
+            } catch (IOException ex) {
+                System.out.println("[TXT Storage Warning] Failed to save records to " + txtFile.getName());
+            }
+        }
+
+        public List<LostFoundItem> getAll() {
+            return records;
+        }
+
+        public LostFoundItem findById(String id) {
+            for (LostFoundItem item : records) {
+                if (item.getId().equalsIgnoreCase(id.trim())) {
+                    return item;
+                }
+            }
+            return null;
+        }
+
+        public List<LostFoundItem> searchByKeywordOrReporter(String query) {
+            String q = query.trim().toLowerCase();
+            List<LostFoundItem> matches = new ArrayList<>();
+            for (LostFoundItem item : records) {
+                if (item.getId().toLowerCase().contains(q)
+                        || item.getItemName().toLowerCase().contains(q)
+                        || item.getReportedBy().toLowerCase().contains(q)) {
+                    matches.add(item);
+                }
+            }
+            return matches;
+        }
+
+        public boolean deleteById(String id) {
+            LostFoundItem target = findById(id);
+            if (target != null) {
+                records.remove(target);
+                saveToTxt();
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+        TxtLostFoundStorage storage = new TxtLostFoundStorage(TXT_DB_FILE);
+
+        System.out.println("============================================================");
+        System.out.println(" STI College Ortigas-Cainta");
+        System.out.println(" School Lost and Found Reporting and Management System");
+        System.out.println(" (OnlineGDB Console Edition | TXT File: " + TXT_DB_FILE + ")");
+        System.out.println("============================================================");
+
+        boolean running = true;
+        while (running) {
+            printMainMenu();
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1" -> submitReport(scanner, storage, ReportType.LOST);
+                case "2" -> submitReport(scanner, storage, ReportType.FOUND);
+                case "3" -> viewRecordsMenu(scanner, storage);
+                case "4" -> checkReportStatus(scanner, storage);
+                case "5" -> personnelManagementMenu(scanner, storage);
+                case "0" -> {
+                    storage.saveToTxt();
+                    running = false;
+                    System.out.println("Saved to " + TXT_DB_FILE + ". Exiting system.");
+                }
+                default -> System.out.println("Invalid option. Please select 0-5.");
+            }
+        }
+        scanner.close();
+    }
+
+    private static void printMainMenu() {
+        System.out.println("\n--- MAIN MENU ---");
+        System.out.println("[1] Report a Lost Item");
+        System.out.println("[2] Report a Found Item");
+        System.out.println("[3] View Item Records (Lost / Found / Claimed / Unclaimed)");
+        System.out.println("[4] Check Report Status");
+        System.out.println("[5] School Personnel Record Management");
+        System.out.println("[0] Exit");
+        System.out.print("Enter choice: ");
+    }
+
+    private static void submitReport(Scanner scanner, TxtLostFoundStorage storage, ReportType type) {
+        System.out.println("\n--- SUBMIT " + type + " ITEM REPORT ---");
+        String itemName = promptNonEmpty(scanner, "Item Name: ");
+        String description = promptNonEmpty(scanner, "Item Description: ");
+        String location = promptNonEmpty(scanner, "Campus Location (e.g., Room B401, Library, Lobby): ");
+        String date = promptDate(scanner, "Date " + (type == ReportType.LOST ? "Lost" : "Found") + " (YYYY-MM-DD): ");
+        String reporter = promptNonEmpty(scanner, "Reported By (Student/Staff Name): ");
+        String contact = promptNonEmpty(scanner, "Contact Info (Email or Mobile): ");
+
+        ItemStatus initialStatus = (type == ReportType.LOST) ? ItemStatus.OPEN : ItemStatus.UNCLAIMED;
+        String defaultRemark = (type == ReportType.LOST)
+                ? "Submitted; waiting for match or personnel review"
+                : "Found item logged; awaiting owner verification at office";
+
+        LostFoundItem created = storage.addRecord(
+                type, itemName, description, location, date,
+                reporter, contact, initialStatus, "None", defaultRemark
+        );
+        System.out.println("\nReport submitted and saved to " + TXT_DB_FILE + "! Reference ID: " + created.getId());
+    }
+
+    private static void viewRecordsMenu(Scanner scanner, TxtLostFoundStorage storage) {
+        System.out.println("\n--- VIEW ITEM RECORDS ---");
+        System.out.println("[1] All Records");
+        System.out.println("[2] Lost Items");
+        System.out.println("[3] Found Items");
+        System.out.println("[4] Unclaimed Found Items");
+        System.out.println("[5] Claimed Items");
+        System.out.print("Select filter: ");
+        String filter = scanner.nextLine().trim();
+
+        List<LostFoundItem> all = storage.getAll();
+        int count = 0;
+
+        for (LostFoundItem item : all) {
+            boolean matches = switch (filter) {
+                case "1" -> true;
+                case "2" -> item.getType() == ReportType.LOST;
+                case "3" -> item.getType() == ReportType.FOUND;
+                case "4" -> item.getStatus() == ItemStatus.UNCLAIMED;
+                case "5" -> item.getStatus() == ItemStatus.CLAIMED;
+                default -> {
+                    System.out.println("Invalid filter. Showing all records.");
+                    yield true;
+                }
+            };
+            if (matches) {
+                item.printSummary();
+                count++;
+            }
+        }
+
+        if (count == 0) {
+            System.out.println("No matching records found.");
+        } else {
+            System.out.println("------------------------------------------------------------");
+            System.out.println("Total displayed: " + count);
+        }
+    }
+
+    private static void checkReportStatus(Scanner scanner, TxtLostFoundStorage storage) {
+        System.out.println("\n--- REPORT STATUS MONITORING ---");
+        String query = promptNonEmpty(scanner, "Enter Report ID (e.g., STI-LF-001), Item Name, or Reporter Name: ");
+        List<LostFoundItem> matches = storage.searchByKeywordOrReporter(query);
+
+        if (matches.isEmpty()) {
+            System.out.println("No report found matching \"" + query + "\".");
+            return;
+        }
+        for (LostFoundItem item : matches) {
+            item.printSummary();
+        }
+    }
+
+    private static void personnelManagementMenu(Scanner scanner, TxtLostFoundStorage storage) {
+        System.out.println("\n--- AUTHORIZED SCHOOL PERSONNEL ACCESS ---");
+        System.out.print("Enter personnel passcode: ");
+        String code = scanner.nextLine().trim();
+        if (!PERSONNEL_PASSCODE.equals(code)) {
+            System.out.println("Access denied. Invalid personnel passcode.");
+            return;
+        }
+
+        boolean inAdmin = true;
+        while (inAdmin) {
+            System.out.println("\n--- PERSONNEL MANAGEMENT ---");
+            System.out.println("[1] Add Item Record");
+            System.out.println("[2] Update Record Details or Status");
+            System.out.println("[3] Process Claim / Mark as Claimed (after manual verification)");
+            System.out.println("[4] Delete Record");
+            System.out.println("[5] Reset TXT File to Default Sample Records");
+            System.out.println("[0] Back to Main Menu");
+            System.out.print("Enter choice: ");
+            String action = scanner.nextLine().trim();
+
+            switch (action) {
+                case "1" -> addPersonnelRecord(scanner, storage);
+                case "2" -> updateRecord(scanner, storage);
+                case "3" -> processClaim(scanner, storage);
+                case "4" -> deleteRecord(scanner, storage);
+                case "5" -> resetDatabase(scanner, storage);
+                case "0" -> inAdmin = false;
+                default -> System.out.println("Invalid option.");
+            }
+        }
+    }
+
+    private static void addPersonnelRecord(Scanner scanner, TxtLostFoundStorage storage) {
+        System.out.println("\n--- ADD RECORD (PERSONNEL) ---");
+        ReportType type = promptReportType(scanner);
+        String itemName = promptNonEmpty(scanner, "Item Name: ");
+        String description = promptNonEmpty(scanner, "Description: ");
+        String location = promptNonEmpty(scanner, "Campus Location: ");
+        String date = promptDate(scanner, "Date (YYYY-MM-DD): ");
+        String reporter = promptNonEmpty(scanner, "Submitter / Finder Name: ");
+        String contact = promptNonEmpty(scanner, "Contact Info: ");
+        ItemStatus status = promptItemStatus(scanner);
+        System.out.print("Personnel Notes / Remarks: ");
+        String remarks = scanner.nextLine().trim();
+
+        LostFoundItem created = storage.addRecord(
+                type, itemName, description, location, date,
+                reporter, contact, status, "None", remarks
+        );
+        System.out.println("Record added and saved to " + TXT_DB_FILE + " with ID: " + created.getId());
+    }
+
+    private static void updateRecord(Scanner scanner, TxtLostFoundStorage storage) {
+        String id = promptNonEmpty(scanner, "Enter Report ID to update: ");
+        LostFoundItem item = storage.findById(id);
+        if (item == null) {
+            System.out.println("Record not found.");
+            return;
+        }
+        item.printSummary();
+
+        System.out.print("New Item Name (Enter to keep current): ");
+        String name = scanner.nextLine().trim();
+        if (!name.isEmpty()) item.setItemName(name);
+
+        System.out.print("New Description (Enter to keep current): ");
+        String desc = scanner.nextLine().trim();
+        if (!desc.isEmpty()) item.setDescription(desc);
+
+        System.out.print("New Campus Location (Enter to keep current): ");
+        String loc = scanner.nextLine().trim();
+        if (!loc.isEmpty()) item.setCampusLocation(loc);
+
+        System.out.print("Update Status? (y/n): ");
+        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
+            item.setStatus(promptItemStatus(scanner));
+        }
+
+        System.out.print("New Remarks (Enter to keep current): ");
+        String rem = scanner.nextLine().trim();
+        if (!rem.isEmpty()) item.setRemarks(rem);
+
+        storage.saveToTxt();
+        System.out.println("Record " + item.getId() + " updated and saved to " + TXT_DB_FILE + ".");
+    }
+
+    private static void processClaim(Scanner scanner, TxtLostFoundStorage storage) {
+        String id = promptNonEmpty(scanner, "Enter Report ID to mark as CLAIMED: ");
+        LostFoundItem item = storage.findById(id);
+        if (item == null) {
+            System.out.println("Record not found.");
+            return;
+        }
+        item.printSummary();
+
+        String claimant = promptNonEmpty(scanner, "Verified Claimant Name / Student ID: ");
+        String verificationNote = promptNonEmpty(scanner, "Ownership Verification Note (e.g., ID & item details confirmed): ");
+
+        item.setStatus(ItemStatus.CLAIMED);
+        item.setClaimedBy(claimant);
+        item.setRemarks("CLAIMED - " + verificationNote);
+        storage.saveToTxt();
+        System.out.println("Item " + item.getId() + " is now marked as CLAIMED and saved to " + TXT_DB_FILE + ".");
+    }
+
+    private static void deleteRecord(Scanner scanner, TxtLostFoundStorage storage) {
+        String id = promptNonEmpty(scanner, "Enter Report ID to delete: ");
+        System.out.print("Confirm deletion of " + id + "? (y/n): ");
+        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
+            if (storage.deleteById(id)) {
+                System.out.println("Record deleted and " + TXT_DB_FILE + " updated.");
+            } else {
+                System.out.println("Record not found.");
+            }
+        } else {
+            System.out.println("Deletion cancelled.");
+        }
+    }
+
+    private static void resetDatabase(Scanner scanner, TxtLostFoundStorage storage) {
+        System.out.print("Reset " + TXT_DB_FILE + " to default sample records? (y/n): ");
+        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
+            storage.resetToDefaultTxt();
+            System.out.println(TXT_DB_FILE + " has been reset to default sample records.");
+        } else {
+            System.out.println("Reset cancelled.");
+        }
+    }
+
+    private static String promptNonEmpty(Scanner scanner, String label) {
+        while (true) {
+            System.out.print(label);
+            String input = scanner.nextLine().trim();
+            if (!input.isEmpty()) {
+                return input;
+            }
+            System.out.println("This field cannot be empty.");
+        }
+    }
+
+    private static String promptDate(Scanner scanner, String label) {
+        while (true) {
+            System.out.print(label);
+            String input = scanner.nextLine().trim();
+            try {
+                LocalDate.parse(input);
+                return input;
+            } catch (DateTimeParseException ex) {
+                System.out.println("Invalid date format. Please use YYYY-MM-DD (e.g., 2026-12-08).");
+            }
+        }
+    }
+
+    private static ReportType promptReportType(Scanner scanner) {
+        while (true) {
+            System.out.print("Type ([1] LOST or [2] FOUND): ");
+            String c = scanner.nextLine().trim();
+            if (c.equals("1") || c.equalsIgnoreCase("LOST")) return ReportType.LOST;
+            if (c.equals("2") || c.equalsIgnoreCase("FOUND")) return ReportType.FOUND;
+            System.out.println("Enter 1 for LOST or 2 for FOUND.");
+        }
+    }
+
+    private static ItemStatus promptItemStatus(Scanner scanner) {
+        while (true) {
+            System.out.print("Status ([1] OPEN, [2] UNCLAIMED, [3] CLAIMED): ");
+            String c = scanner.nextLine().trim();
+            if (c.equals("1") || c.equalsIgnoreCase("OPEN")) return ItemStatus.OPEN;
+            if (c.equals("2") || c.equalsIgnoreCase("UNCLAIMED")) return ItemStatus.UNCLAIMED;
+            if (c.equals("3") || c.equalsIgnoreCase("CLAIMED")) return ItemStatus.CLAIMED;
+            System.out.println("Enter 1, 2, or 3.");
+        }
+    }
+}
