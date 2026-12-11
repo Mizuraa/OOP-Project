@@ -364,20 +364,22 @@ public class LostAndFound {
         System.out.print("Select filter: ");
         String filter = scanner.nextLine().trim();
 
+        String activeFilter = filter;
+        if (!List.of("1", "2", "3", "4", "5").contains(filter)) {
+            System.out.println("Invalid filter. Showing all records.");
+            activeFilter = "1";
+        }
+
         List<LostFoundItem> all = storage.getAll();
         int count = 0;
 
         for (LostFoundItem item : all) {
-            boolean matches = switch (filter) {
-                case "1" -> true;
+            boolean matches = switch (activeFilter) {
                 case "2" -> item.getType() == ReportType.LOST;
                 case "3" -> item.getType() == ReportType.FOUND;
                 case "4" -> item.getStatus() == ItemStatus.UNCLAIMED;
                 case "5" -> item.getStatus() == ItemStatus.CLAIMED;
-                default -> {
-                    System.out.println("Invalid filter. Showing all records.");
-                    yield true;
-                }
+                default -> true;
             };
             if (matches) {
                 item.printSummary();
@@ -471,114 +473,4 @@ public class LostAndFound {
 
         System.out.print("New Item Name (Enter to keep current): ");
         String name = scanner.nextLine().trim();
-        if (!name.isEmpty()) item.setItemName(name);
-
-        System.out.print("New Description (Enter to keep current): ");
-        String desc = scanner.nextLine().trim();
-        if (!desc.isEmpty()) item.setDescription(desc);
-
-        System.out.print("New Campus Location (Enter to keep current): ");
-        String loc = scanner.nextLine().trim();
-        if (!loc.isEmpty()) item.setCampusLocation(loc);
-
-        System.out.print("Update Status? (y/n): ");
-        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
-            item.setStatus(promptItemStatus(scanner));
-        }
-
-        System.out.print("New Remarks (Enter to keep current): ");
-        String rem = scanner.nextLine().trim();
-        if (!rem.isEmpty()) item.setRemarks(rem);
-
-        storage.saveToTxt();
-        System.out.println("Record " + item.getId() + " updated and saved to " + TXT_DB_FILE + ".");
-    }
-
-    private static void processClaim(Scanner scanner, TxtLostFoundStorage storage) {
-        String id = promptNonEmpty(scanner, "Enter Report ID to mark as CLAIMED: ");
-        LostFoundItem item = storage.findById(id);
-        if (item == null) {
-            System.out.println("Record not found.");
-            return;
-        }
-        item.printSummary();
-
-        String claimant = promptNonEmpty(scanner, "Verified Claimant Name / Student ID: ");
-        String verificationNote = promptNonEmpty(scanner, "Ownership Verification Note (e.g., ID & item details confirmed): ");
-
-        item.setStatus(ItemStatus.CLAIMED);
-        item.setClaimedBy(claimant);
-        item.setRemarks("CLAIMED - " + verificationNote);
-        storage.saveToTxt();
-        System.out.println("Item " + item.getId() + " is now marked as CLAIMED and saved to " + TXT_DB_FILE + ".");
-    }
-
-    private static void deleteRecord(Scanner scanner, TxtLostFoundStorage storage) {
-        String id = promptNonEmpty(scanner, "Enter Report ID to delete: ");
-        System.out.print("Confirm deletion of " + id + "? (y/n): ");
-        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
-            if (storage.deleteById(id)) {
-                System.out.println("Record deleted and " + TXT_DB_FILE + " updated.");
-            } else {
-                System.out.println("Record not found.");
-            }
-        } else {
-            System.out.println("Deletion cancelled.");
-        }
-    }
-
-    private static void resetDatabase(Scanner scanner, TxtLostFoundStorage storage) {
-        System.out.print("Reset " + TXT_DB_FILE + " to default sample records? (y/n): ");
-        if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
-            storage.resetToDefaultTxt();
-            System.out.println(TXT_DB_FILE + " has been reset to default sample records.");
-        } else {
-            System.out.println("Reset cancelled.");
-        }
-    }
-
-    private static String promptNonEmpty(Scanner scanner, String label) {
-        while (true) {
-            System.out.print(label);
-            String input = scanner.nextLine().trim();
-            if (!input.isEmpty()) {
-                return input;
-            }
-            System.out.println("This field cannot be empty.");
-        }
-    }
-
-    private static String promptDate(Scanner scanner, String label) {
-        while (true) {
-            System.out.print(label);
-            String input = scanner.nextLine().trim();
-            try {
-                LocalDate.parse(input);
-                return input;
-            } catch (DateTimeParseException ex) {
-                System.out.println("Invalid date format. Please use YYYY-MM-DD (e.g., 2026-12-08).");
-            }
-        }
-    }
-
-    private static ReportType promptReportType(Scanner scanner) {
-        while (true) {
-            System.out.print("Type ([1] LOST or [2] FOUND): ");
-            String c = scanner.nextLine().trim();
-            if (c.equals("1") || c.equalsIgnoreCase("LOST")) return ReportType.LOST;
-            if (c.equals("2") || c.equalsIgnoreCase("FOUND")) return ReportType.FOUND;
-            System.out.println("Enter 1 for LOST or 2 for FOUND.");
-        }
-    }
-
-    private static ItemStatus promptItemStatus(Scanner scanner) {
-        while (true) {
-            System.out.print("Status ([1] OPEN, [2] UNCLAIMED, [3] CLAIMED): ");
-            String c = scanner.nextLine().trim();
-            if (c.equals("1") || c.equalsIgnoreCase("OPEN")) return ItemStatus.OPEN;
-            if (c.equals("2") || c.equalsIgnoreCase("UNCLAIMED")) return ItemStatus.UNCLAIMED;
-            if (c.equals("3") || c.equalsIgnoreCase("CLAIMED")) return ItemStatus.CLAIMED;
-            System.out.println("Enter 1, 2, or 3.");
-        }
-    }
-}
+        
